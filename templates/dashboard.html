@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>SOC Dashboard — Système IA</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: #0f1117; color: #e0e0e0; }
+
+        header {
+            background: #1a1d27;
+            padding: 16px 30px;
+            border-bottom: 2px solid #2E75B6;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        header h1 { color: #2E75B6; font-size: 1.2rem; }
+        .header-right { display: flex; align-items: center; gap: 16px; }
+        
+        .simulate-btn {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .simulate-btn:hover { background: #c0392b; transform: scale(1.03); }
+        .simulate-btn:disabled { background: #555; cursor: not-allowed; transform: none; }
+
+        .container { padding: 24px 30px; }
+
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .kpi-card {
+            background: #1a1d27;
+            border-radius: 10px;
+            padding: 20px;
+            border-left: 4px solid;
+            text-align: center;
+            transition: transform 0.2s;
+        }
+        .kpi-card:hover { transform: translateY(-2px); }
+        .kpi-card.blue { border-color: #2E75B6; }
+        .kpi-card.red { border-color: #e74c3c; }
+        .kpi-card.green { border-color: #2ecc71; }
+        .kpi-card.orange { border-color: #f39c12; }
+        .kpi-card .number { font-size: 2.2rem; font-weight: bold; margin: 8px 0; }
+        .kpi-card.blue .number { color: #2E75B6; }
+        .kpi-card.red .number { color: #e74c3c; }
+        .kpi-card.green .number { color: #2ecc71; }
+        .kpi-card.orange .number { color: #f39c12; }
+        .kpi-card .label { font-size: 0.8rem; color: #888; text-transform: uppercase; }
+
+        .charts-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .chart-card {
+            background: #1a1d27;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        .chart-card h3 { color: #2E75B6; margin-bottom: 16px; font-size: 0.9rem; }
+        .chart-card canvas { max-height: 200px; }
+
+        .table-card {
+            background: #1a1d27;
+            border-radius: 10px;
+            padding: 20px;
+        }
+        .table-card h3 { color: #2E75B6; margin-bottom: 16px; font-size: 0.95rem; }
+
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .filters { display: flex; gap: 8px; flex-wrap: wrap; }
+        .filter-btn {
+            padding: 6px 14px;
+            border-radius: 20px;
+            border: 1px solid #333;
+            background: #252836;
+            color: #ccc;
+            cursor: pointer;
+            font-size: 0.8rem;
+            transition: all 0.2s;
+        }
+        .filter-btn:hover, .filter-btn.active { background: #2E75B6; border-color: #2E75B6; color: white; }
+
+        .search-box {
+            padding: 7px 14px;
+            border-radius: 20px;
+            border: 1px solid #333;
+            background: #252836;
+            color: #ccc;
+            font-size: 0.85rem;
+            width: 220px;
+            outline: none;
+        }
+        .search-box:focus { border-color: #2E75B6; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        th { background: #252836; padding: 10px 12px; text-align: left; color: #888; font-weight: 600; text-transform: uppercase; font-size: 0.73rem; }
+        td { padding: 10px 12px; border-bottom: 1px solid #1e2130; }
+        tr:hover td { background: #252836; cursor: pointer; }
+        tr.new-alert td { animation: highlight 2s ease-out; }
+
+        @keyframes highlight {
+            0% { background: #1a3a1a; }
+            100% { background: transparent; }
+        }
+
+        .badge {
+            padding: 3px 10px;
+            border-radius: 12px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .badge.Critical { background: #3d1515; color: #e74c3c; }
+        .badge.High { background: #3d2a10; color: #f39c12; }
+        .badge.Medium { background: #2a2d10; color: #f1c40f; }
+        .badge.Low { background: #1a2d1a; color: #2ecc71; }
+        .badge.fp { background: #1a2535; color: #3498db; }
+        .badge.reel { background: #3d1515; color: #e74c3c; }
+        .badge.sim { background: #2a1a3d; color: #9b59b6; }
+
+        /* Toast notification */
+        .toast {
+            position: fixed;
+            bottom: 30px;
+            right: 30px;
+            background: #1a1d27;
+            border: 1px solid #2E75B6;
+            border-radius: 10px;
+            padding: 16px 20px;
+            max-width: 380px;
+            z-index: 200;
+            display: none;
+            animation: slideIn 0.3s ease;
+        }
+        .toast.show { display: block; }
+        @keyframes slideIn {
+            from { transform: translateX(100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast h4 { color: #2E75B6; margin-bottom: 6px; }
+        .toast p { font-size: 0.82rem; color: #aaa; line-height: 1.4; }
+
+        /* Modal */
+        .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; }
+        .modal.show { display: flex; }
+        .modal-content { background: #1a1d27; border-radius: 12px; padding: 28px; max-width: 600px; width: 90%; border: 1px solid #2E75B6; }
+        .modal-content h3 { color: #2E75B6; margin-bottom: 20px; }
+        .modal-row { margin-bottom: 14px; }
+        .modal-row .mlabel { color: #888; font-size: 0.75rem; text-transform: uppercase; margin-bottom: 4px; }
+        .modal-row .mvalue { color: #e0e0e0; font-size: 0.9rem; line-height: 1.5; }
+        .close-btn { float: right; background: none; border: none; color: #888; font-size: 1.4rem; cursor: pointer; }
+        .close-btn:hover { color: white; }
+
+        #last-update { color: #888; font-size: 0.82rem; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1> SOC Dashboard : Système IA d'Analyse des Alertes Wazuh</h1>
+    <div class="header-right">
+        <span id="last-update">Chargement...</span>
+        <button class="simulate-btn" onclick="simulerAttaque()" id="sim-btn">
+            ⚡ Simuler une attaque
+        </button>
+    </div>
+</header>
+
+<div class="container">
+    <div class="kpi-grid">
+        <div class="kpi-card blue">
+            <div class="label">Total alertes</div>
+            <div class="number" id="kpi-total">—</div>
+        </div>
+        <div class="kpi-card red">
+            <div class="label">Vraies menaces</div>
+            <div class="number" id="kpi-vrais">—</div>
+        </div>
+        <div class="kpi-card green">
+            <div class="label">Faux positifs</div>
+            <div class="number" id="kpi-faux">—</div>
+        </div>
+        <div class="kpi-card orange">
+            <div class="label">Précision IA</div>
+            <div class="number" id="kpi-precision">—</div>
+        </div>
+    </div>
+
+    <div class="charts-grid">
+        <div class="chart-card">
+            <h3>Distribution par Criticité</h3>
+            <canvas id="chartCriticite"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3> Distribution par Catégorie</h3>
+            <canvas id="chartCategorie"></canvas>
+        </div>
+        <div class="chart-card">
+            <h3> Timeline des alertes</h3>
+            <canvas id="chartTimeline"></canvas>
+        </div>
+    </div>
+
+    <div class="table-card">
+        <h3> Alertes Analysées par l'IA</h3>
+        <div class="toolbar">
+            <div class="filters">
+                <button class="filter-btn active" onclick="filtrer('all', this)">Toutes</button>
+                <button class="filter-btn" onclick="filtrer('Critical', this)">🔴 Critical</button>
+                <button class="filter-btn" onclick="filtrer('High', this)">🟠 High</button>
+                <button class="filter-btn" onclick="filtrer('Medium', this)">🟡 Medium</button>
+                <button class="filter-btn" onclick="filtrer('Low', this)">🟢 Low</button>
+                <button class="filter-btn" onclick="filtrer('fp', this)">🔵 Faux positifs</button>
+            </div>
+            <input class="search-box" type="text" placeholder="🔍 Rechercher..." oninput="rechercher(this.value)" id="search-input">
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Description</th>
+                    <th>Agent</th>
+                    <th>Niveau</th>
+                    <th>Criticité IA</th>
+                    <th>Type</th>
+                    <th>Timestamp</th>
+                </tr>
+            </thead>
+            <tbody id="alertes-table"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+    <h4 id="toast-title">Nouvelle alerte détectée !</h4>
+    <p id="toast-body"></p>
+</div>
+
+<!-- Modal -->
+<div class="modal" id="modal">
+    <div class="modal-content">
+        <button class="close-btn" onclick="fermerModal()">✕</button>
+        <h3 id="modal-title">Détail de l'alerte</h3>
+        <div class="modal-row">
+            <div class="mlabel">Description</div>
+            <div class="mvalue" id="modal-desc"></div>
+        </div>
+        <div class="modal-row">
+            <div class="mlabel">Criticité IA</div>
+            <div class="mvalue" id="modal-crit"></div>
+        </div>
+        <div class="modal-row">
+            <div class="mlabel">Explication IA</div>
+            <div class="mvalue" id="modal-exp"></div>
+        </div>
+        <div class="modal-row">
+            <div class="mlabel">Recommandation</div>
+            <div class="mvalue" id="modal-reco"></div>
+        </div>
+        <div class="modal-row">
+            <div class="mlabel">IP Source</div>
+            <div class="mvalue" id="modal-ip"></div>
+        </div>
+        <div class="modal-row">
+            <div class="mlabel">Agent</div>
+            <div class="mvalue" id="modal-agent"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+let toutesAlertes = [];
+let filtreActif = 'all';
+let recherche = '';
+let chartCriticite, chartCategorie, chartTimeline;
+
+async function chargerStats() {
+    const r = await fetch('/api/stats');
+    const s = await r.json();
+
+    document.getElementById('kpi-total').textContent = s.total;
+    document.getElementById('kpi-vrais').textContent = s.vrais_positifs;
+    document.getElementById('kpi-faux').textContent = s.faux_positifs;
+    document.getElementById('kpi-precision').textContent = s.taux_precision + '%';
+    document.getElementById('last-update').textContent = 'Màj : ' + new Date().toLocaleTimeString();
+
+    // Chart criticité
+    if (chartCriticite) chartCriticite.destroy();
+    chartCriticite = new Chart(document.getElementById('chartCriticite'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Low', 'Medium', 'High', 'Critical'],
+            datasets: [{ data: [s.criticites.Low, s.criticites.Medium, s.criticites.High, s.criticites.Critical], backgroundColor: ['#2ecc71','#f1c40f','#f39c12','#e74c3c'], borderWidth: 0 }]
+        },
+        options: { plugins: { legend: { labels: { color: '#ccc', font: { size: 11 } } } } }
+    });
+
+    // Chart catégories
+    const cats = Object.entries(s.categories);
+    if (chartCategorie) chartCategorie.destroy();
+    chartCategorie = new Chart(document.getElementById('chartCategorie'), {
+        type: 'bar',
+        data: {
+            labels: cats.map(c => c[0]),
+            datasets: [{ data: cats.map(c => c[1]), backgroundColor: '#2E75B6', borderRadius: 4 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#888', font: { size: 10 } }, grid: { color: '#252836' } }, y: { ticks: { color: '#888' }, grid: { color: '#252836' } } } }
+    });
+
+    // Chart timeline
+    const tl = Object.entries(s.timeline).sort();
+    if (chartTimeline) chartTimeline.destroy();
+    chartTimeline = new Chart(document.getElementById('chartTimeline'), {
+        type: 'line',
+        data: {
+            labels: tl.map(t => t[0].slice(11)),
+            datasets: [{ data: tl.map(t => t[1]), borderColor: '#2E75B6', backgroundColor: 'rgba(46,117,182,0.1)', fill: true, tension: 0.4, pointRadius: 3 }]
+        },
+        options: { plugins: { legend: { display: false } }, scales: { x: { ticks: { color: '#888', font: { size: 9 } }, grid: { color: '#252836' } }, y: { ticks: { color: '#888' }, grid: { color: '#252836' } } } }
+    });
+}
+
+async function chargerAlertes(highlight = null) {
+    const params = new URLSearchParams({ filtre: filtreActif, search: recherche });
+    const r = await fetch('/api/alertes?' + params);
+    toutesAlertes = await r.json();
+    afficherAlertes(toutesAlertes, highlight);
+}
+
+function afficherAlertes(alertes, highlight = null) {
+    const tbody = document.getElementById('alertes-table');
+    tbody.innerHTML = '';
+    alertes.forEach(a => {
+        const tr = document.createElement('tr');
+        if (highlight && a.id === highlight) tr.classList.add('new-alert');
+        tr.onclick = () => ouvrirModal(a);
+        const simBadge = a.id.includes('SIM') ? `<span class="badge sim">SIM</span> ` : '';
+        tr.innerHTML = `
+            <td>${simBadge}${a.id}</td>
+            <td>${a.description}</td>
+            <td>${a.agent}</td>
+            <td>${a.level}/15</td>
+            <td><span class="badge ${a.criticite}">${a.criticite}</span></td>
+            <td><span class="badge ${a.est_faux_positif ? 'fp' : 'reel'}">${a.est_faux_positif ? 'Faux positif' : 'Vraie menace'}</span></td>
+            <td>${a.timestamp}</td>
+        `;
+        tbody.appendChild(tr);
+    });
+}
+
+function filtrer(type, btn) {
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    filtreActif = type;
+    chargerAlertes();
+}
+
+function rechercher(val) {
+    recherche = val;
+    chargerAlertes();
+}
+
+async function simulerAttaque() {
+    const btn = document.getElementById('sim-btn');
+    btn.disabled = true;
+    btn.textContent = '⏳ Analyse en cours...';
+
+    try {
+        const r = await fetch('/api/simuler', { method: 'POST' });
+        const data = await r.json();
+
+        if (data.success && data.alerte.analyse_ia) {
+            const a = data.alerte;
+            afficherToast(
+                ` ${a.analyse_ia.criticite} — ${a.rule.description}`,
+                `${a.analyse_ia.explication} |  ${a.analyse_ia.recommandation}`
+            );
+            await chargerStats();
+            await chargerAlertes(a.id);
+        }
+    } catch(e) {
+        console.error(e);
+    }
+
+    btn.disabled = false;
+    btn.textContent = '⚡ Simuler une attaque';
+}
+
+function afficherToast(titre, corps) {
+    const toast = document.getElementById('toast');
+    document.getElementById('toast-title').textContent = titre;
+    document.getElementById('toast-body').textContent = corps;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 6000);
+}
+
+function ouvrirModal(a) {
+    document.getElementById('modal-title').textContent = a.id + ' — ' + a.description;
+    document.getElementById('modal-desc').textContent = a.description;
+    document.getElementById('modal-crit').innerHTML = `<span class="badge ${a.criticite}">${a.criticite}</span>`;
+    document.getElementById('modal-exp').textContent = a.explication;
+    document.getElementById('modal-reco').textContent = a.recommandation;
+    document.getElementById('modal-ip').textContent = a.srcip;
+    document.getElementById('modal-agent').textContent = a.agent;
+    document.getElementById('modal').classList.add('show');
+}
+
+function fermerModal() { document.getElementById('modal').classList.remove('show'); }
+document.getElementById('modal').addEventListener('click', function(e) { if (e.target === this) fermerModal(); });
+
+chargerStats();
+chargerAlertes();
+</script>
+</body>
+</html>
